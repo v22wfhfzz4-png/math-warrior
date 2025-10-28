@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>2D Horror Maze Game</title>
+  <style>
+    html, body {
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+    }
+    canvas {
+      display: block;
+      background: #000;
+    }
+    #startBtn, #restartBtn {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 20px 40px;
+      font-size: 24px;
+      cursor: pointer;
+      background-color: #222;
+      color: white;
+      border: 2px solid white;
+      border-radius: 10px;
+      z-index: 10;
+    }
+    #startBtn { top: 50%; }
+    #restartBtn { top: 60%; display: none; }
+    #instructions {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-family: monospace;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <button id="startBtn">START GAME</button>
+  <button id="restartBtn">RESTART GAME</button>
+  <div id="instructions">WASD = move | F = flashlight</div>
+  <canvas id="gameCanvas"></canvas>
+  <audio id="bgMusic" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_1f5b8c2c4e.mp3?filename=horror-background-ambient-107397.mp3" loop></audio>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const bgMusic = document.getElementById('bgMusic');
+    const instructions = document.getElementById('instructions');
+
+    let gameStarted = false;
+    let flashlightOn = true;
+    let level = 1;
+    let score = 0;
+    let gameOver = false;
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const player = { x: 50, y: 50, size: 20, speed: 3 };
+    const enemy = {
+      x: canvas.width / 2 - 10,
+      y: canvas.height / 2 - 10,
+      size: 20,
+      speed: 1.5
+    };
+    const goal = { x: canvas.width - 60, y: canvas.height - 60, size: 30 };
+    const keys = {};
+    let walls = [];
+
+    function checkCollision(x, y, size = player.size) {
+      return walls.some(wall =>
+        x < wall.x + wall.w &&
+        x + size > wall.x &&
+        y < wall.y + wall.h &&
+        y + size > wall.y
+      );
+    }
+
+    function isSpawnClear() {
+      return !checkCollision(player.x, player.y) && !checkCollision(enemy.x, enemy.y);
+    }
+
+    function isGoalClear() {
+      return !checkCollision(goal.x, goal.y, goal.size);
+    }
+
+    function generateMaze(level) {
+      do {
+        walls = [];
+        const wallCount = level * 10;
+        for (let i = 0; i < wallCount; i++) {
+          walls.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            w: 50 + Math.random() * 100,
+            h: 20 + Math.random() * 50
+          });
+        }
+      } while (!isSpawnClear() || !isGoalClear());
+    }
+
+    function drawWalls() {
+      ctx.fillStyle = '#444';
+      walls.forEach(wall => {
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      });
+    }
+
+    function movePlayer() {
+      let newX = player.x;
+      let newY = player.y;
+      if (keys['KeyW']) newY -= player.speed;
+      if (keys['KeyS']) newY += player.speed;
+      if (keys['KeyA']) newX -= player.speed;
+      if (keys['KeyD']) newX += player.speed;
+
+      if (!checkCollision(newX, player.y)) player.x = newX;
+      if (!checkCollision(player.x, newY)) player.y = newY;
+    }
+
+    function moveEnemy() {
+      const dx = player.x - enemy.x;
+      const dy = player.y - enemy.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 1) {
+        enemy.x += (dx / dist) * enemy.speed;
+        enemy.y += (dy / dist) * enemy.speed;
+      }
+    }
+
+    function drawFlashlight() {
+      if (!flashlightOn) return;
+      ctx.beginPath();
+      ctx.arc(player.x + player.size / 2, player.y + player.size / 2, 100, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fill();
+    }
+
+    function drawEntities() {
+      ctx.fillStyle = 'lime';
+      ctx.fillRect(player.x, player.y, player.size, player.size);
+
+      ctx.fillStyle = 'red';
+      ctx.fillRect(enemy.x, enemy.y, enemy.size, enemy.size);
+
+      ctx.fillStyle = 'gold';
+      ctx.fillRect(goal.x, goal.y, goal.size, goal.size);
+    }
+
+    function drawHUD() {
+      ctx.fillStyle = 'white';
+      ctx.font = '20px monospace';
+      ctx.fillText(`Flashlight: ${flashlightOn ? 'ON' : 'OFF'}`, 20, 30);
+      ctx.fillText(`Level: ${level}  Score: ${score}`, 20, 60);
+    }
+
+    function checkGameOver() {
+      const dx = player.x - enemy.x;
+      const dy = player.y - enemy.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < player.size) {
+        instructions.textContent = "💀 GAME OVER 💀";
+        restartBtn.style.display = 'block';
+        gameOver = true;
+        return true;
+      }
+      return false;
+    }
+
+    function checkLevelComplete() {
+      const dx = player.x - goal.x;
+      const dy = player.y - goal.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < goal.size) {
+        score += 100;
+        level++;
+        player.x = 50;
+        player.y = 50;
+        enemy.x = canvas.width / 2 - 10;
+        enemy.y = canvas.height / 2 - 10;
+        enemy.speed += 0.5;
+        generateMaze(level);
+        instructions.textContent = `Level ${level} | Score: ${score}`;
+      }
+    }
+
+    function gameLoop() {
+      if (gameOver) return;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawWalls();
+
+      if (flashlightOn) {
+        movePlayer();
+        moveEnemy();
+      }
+
+      drawFlashlight();
+      drawEntities();
+      drawHUD();
+
+      if (!checkGameOver()) {
+        checkLevelComplete();
+        requestAnimationFrame(gameLoop);
+      }
+    }
+
+    startBtn.addEventListener('click', () => {
+      startBtn.style.display = 'none';
+      instructions.textContent = `Level ${level} | Score: ${score}`;
+      bgMusic.play();
+      canvas.requestFullscreen();
+      generateMaze(level);
+      gameStarted = true;
+      gameOver = false;
+      requestAnimationFrame(gameLoop);
+    });
+
+    restartBtn.addEventListener('click', () => {
+      level = 1;
+      score = 0;
+      player.x = 50;
+      player.y = 50;
+      enemy.x = canvas.width / 2 - 10;
+      enemy.y = canvas.height / 2 - 10;
+      enemy.speed = 1.5;
+      flashlightOn = true;
+      generateMaze(level);
+      instructions.textContent = `Level ${level} | Score: ${score}`;
+      restartBtn.style.display = 'none';
+      gameOver = false;
+      requestAnimationFrame(gameLoop);
+    });
+
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (e.code === 'KeyF') flashlightOn = !flashlightOn;
+    });
+
+    window.addEventListener('keyup', e => {
+      keys[e.code] = false;
+    });
+
+    window.addEventListener('resize', () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    });
+  </script>
+</body>
+</html>
